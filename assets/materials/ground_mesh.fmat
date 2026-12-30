@@ -1,0 +1,32 @@
+// The ground on an ordinary mesh.
+material {
+  name: "GroundMesh",
+  shading_model: lit,
+  blending: opaque,
+  parameters: [
+    // The virtual texture, bound by GroundTexture.
+    { type: sampler2d, name: ground_albedo, hint: default_white },
+    { type: sampler2d, name: ground_normal, hint: default_normal },
+    { type: sampler2d, name: ground_pages },
+    { type: vec4, name: ground_area },
+    { type: vec4, name: ground_pool },
+    { type: vec4, name: ground_sampling, default: [1, 1, -1, 0] },
+    // Metres from the lowest to the highest point of the relief.
+    { type: float, name: relief, default: 0.2 },
+    // Seconds, and how high the waves run up the sand (m).
+    { type: vec2, name: shore, default: [0, 0.35] },
+    // 1 colors the levels of the virtual texture, 2 its missing pages.
+    { type: float, name: show_pages, default: 0 },
+  ],
+}
+
+fragment {
+  // Has to be named here for the engine to see which pages are wanted.
+  #include <virtual_texture.glsl>
+  #include <terrain/ground.glsl>
+
+  void Surface(inout MaterialInputs material) {
+    vec3 p = GetWorldPosition();
+    ShadeGround(material, p, normalize(GetWorldNormal()), dFdx(p), dFdy(p));
+  }
+}

@@ -1,0 +1,63 @@
+// Wet skin with flesh under it that the sun shines into.
+material {
+  name: "Flesh",
+  shading_model: lit,
+  blending: opaque,
+  culling: none,
+  writes_depth_override: true,
+  writable_varyings: true,
+  parameters: [
+    // Metres red, green and blue travel under the skin.
+    { type: vec3, name: scatter, default: [0.55, 0.14, 0.09] },
+    { type: float, name: roughness, hint: range(0, 1, 0.01), default: 0.3 },
+    // Filled by the engine.
+    { type: float, name: geometry_material },
+    { type: vec2, name: geometry_tile_size },
+    { type: vec3, name: geometry_screen_corner },
+    { type: vec3, name: geometry_screen_right },
+    { type: vec3, name: geometry_screen_down },
+    { type: sampler2d, name: geometry_surface_a },
+    { type: sampler2d, name: geometry_surface_b },
+    { type: sampler2d, name: geometry_tiles, stage: vertex },
+  ],
+}
+
+vertex {
+  #include <virtual_geometry_tile_cull.glsl>
+
+  void Vertex(inout VertexInputs vertex) { PlaceGeometryTile(vertex); }
+}
+
+fragment {
+  #include <impostor_depth.glsl>
+  #include <noise.glsl>
+  #include <virtual_geometry_surface.glsl>
+  #include <flesh/subsurface.glsl>
+
+  void Surface(inout MaterialInputs material) {
+    GeometrySurface surface = ReadGeometrySurface();
+    ShadeGeometrySurface(surface);
+    material.depth_override =
+        WorldPosToClipDepth(surface.position, GetPassViewProjection());
+    if (surface.debug) {
+      material.base_color = vec4(0.0, 0.0, 0.0, 1.0);
+      material.emissive = surface.color;
+      PrepareMaterial(material);
+      return;
+    }
+    // TentacleMesh keeps these in the texture coordinates.
+    float radius = max(surface.uv.x, 0.03), along = surface.uv.y;
+    // Slime that runs down.
+    float slime = NoiseSimplex2(vec2(surface.normal.x * 4.0, along * 40.0), 3);
+    material.normal = surface.normal;
+    material.base_color = vec4(surface.color, 1.0);
+    material.roughness =
+        clamp(material_params.roughness + 0.12 * slime, 0.08, 1.0);
+    material.metallic = 0.0;
+    PrepareMaterial(material);
+    // Light takes on the color of the flesh on its way.
+    vec3 flesh = mix(surface.color, vec3(0.7, 0.16, 0.1), 0.3);
+    material.emissive += SubsurfaceSunlight(surface.normal, flesh,
+                                            material_params.scatter, radius);
+  }
+}

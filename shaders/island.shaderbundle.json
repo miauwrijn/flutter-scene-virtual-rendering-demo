@@ -1,0 +1,38 @@
+{
+    "SkyFragment": {
+        "type": "fragment",
+        "file": "shaders/sky/sky.frag"
+    },
+    "AtmosphereFragment": {
+        "type": "fragment",
+        "file": "shaders/sky/atmosphere.frag"
+    },
+    "CloudLatticeFragment": {
+        "type": "fragment",
+        "file": "shaders/sky/cloud_lattice.frag"
+    },
+    "AtmosphereCompositeFragment": {
+        "type": "fragment",
+        "file": "shaders/sky/atmosphere_composite.frag"
+    },
+    "GroundBakeFragment": {
+        "type": "fragment",
+        "file": "shaders/terrain/ground_bake.frag"
+    },
+    "SkyViewFragment": {
+        "type": "fragment",
+        "file": "shaders/sky/sky_view.frag"
+    },
+    "AirTableFragment": {
+        "type": "fragment",
+        "file": "shaders/sky/air_table.frag"
+    },
+    "CloudMapFragment": {
+        "type": "fragment",
+        "file": "shaders/sky/cloud_map.frag"
+    },
+    "CloudsFragment": {
+        "type": "fragment",
+        "file": "shaders/sky/clouds.frag"
+    }
+}

@@ -1,0 +1,326 @@
+// The sea. What lies below is the real scene behind the surface, bent, dimmed
+// and tinted by the water in front of it, with the sun's caustics on it. The
+// surface mirrors the islands by marching the depth buffer, and else the sky.
+material {
+  name: "Sea",
+  shading_model: lit,
+  blending: alpha,
+  depth_write: true,
+  culling: none,
+  engine_inputs: [scene_color, scene_depth],
+  scene_color_reach: 0.5,
+  parameters: [
+    // The color of the water over sand, and where the bed is out of reach.
+    { type: vec4, name: shallow_color, hint: source_color, default: [0.0823, 0.439, 0.486, 1] },
+    { type: vec4, name: deep_color, hint: source_color, default: [0.012, 0.16, 0.28, 1] },
+    // Metres of water after which a third of the light is left.
+    { type: float, name: clarity, hint: range(0.05, 40, 0.05), default: 2.4 },
+    { type: float, name: roughness, hint: range(0.005, 1, 0.005), default: 0.09 },
+    { type: float, name: ripple_length, hint: range(0.1, 5, 0.05), default: 0.6 },
+    { type: float, name: caustics, hint: range(0, 4, 0.05), default: 1.0 },
+    // From 0 at night to 1.
+    { type: float, name: daylight, hint: range(0, 1, 0.01), default: 1.0 },
+    { type: float, name: time, default: 0.0 },
+    // The heights of the ground: its corner (x, z), its width and the depth of
+    // the sea around it.
+    { type: vec4, name: floor_area, default: [0, 0, 1, 60] },
+    { type: sampler2D, name: floor_heights, stage: vertex, hint: default_black },
+  ],
+  varyings: [
+    // The depth of the water and its slope along x and z.
+    { type: vec3, name: v_depth },
+    // 1 at sea, 0 inside a lagoon.
+    { type: float, name: v_open },
+  ],
+}
+
+vertex {
+  #include <water/surf.glsl>
+
+  vec2 FloorTexel(vec2 p) {
+    vec4 area = material_params.floor_area;
+    return (p - area.xy) / area.z *
+           float(textureSize(floor_heights, 0).x - 1);
+  }
+
+  bool IsOffFloor(vec2 texel) {
+    float last = float(textureSize(floor_heights, 0).x - 1);
+    return min(texel.x, texel.y) < 0.0 || max(texel.x, texel.y) > last;
+  }
+
+  float FloorHeight(ivec2 texel) {
+    ivec2 last = textureSize(floor_heights, 0) - 1;
+    return texelFetch(floor_heights, clamp(texel, ivec2(0), last), 0).r;
+  }
+
+  // The depth and its slope through a cubic B-spline, as waves follow it and
+  // would show the creases of the grid.
+  vec3 DepthAt(vec2 p) {
+    vec2 texel = FloorTexel(p);
+    if (IsOffFloor(texel)) return vec3(material_params.floor_area.w, 0.0, 0.0);
+    vec2 i = floor(texel), t = texel - i, u = 1.0 - t;
+    vec2 w[4], g[4];
+    w[0] = u * u * u / 6.0;
+    w[1] = (3.0 * t * t * t - 6.0 * t * t + 4.0) / 6.0;
+    w[2] = (3.0 * u * u * u - 6.0 * u * u + 4.0) / 6.0;
+    w[3] = t * t * t / 6.0;
+    g[0] = -0.5 * u * u;
+    g[1] = 1.5 * t * t - 2.0 * t;
+    g[2] = -1.5 * u * u + 2.0 * u;
+    g[3] = 0.5 * t * t;
+    vec3 sum = vec3(0.0);
+    for (int y = 0; y < 4; y++) {
+      for (int x = 0; x < 4; x++) {
+        float h = FloorHeight(ivec2(i) + ivec2(x - 1, y - 1));
+        sum += h * vec3(w[x].x * w[y].y, g[x].x * w[y].y, w[x].x * g[y].y);
+      }
+    }
+    float per_metre = float(textureSize(floor_heights, 0).x - 1) /
+                      material_params.floor_area.z;
+    return -vec3(sum.x, sum.yz * per_metre);
+  }
+
+  // Whether deep water lies around [p].
+  float OpenAt(vec2 p) {
+    float deep = 0.0;
+    for (int i = 0; i < 16; i++) {
+      float angle = float(i) * 0.7853982;
+      vec2 texel = FloorTexel(
+          p + vec2(cos(angle), sin(angle)) * (i < 8 ? 40.0 : 110.0));
+      deep += IsOffFloor(texel)
+                  ? 1.0
+                  : smoothstep(0.7, 1.8, -FloorHeight(ivec2(texel + 0.5)));
+    }
+    return smoothstep(0.08, 0.28, deep / 16.0);
+  }
+
+  float WaveHeight(vec2 p, vec2 eye, float open) {
+    // The width of the mesh's squares here.
+    float cell = max(0.5, distance(p, eye) / 32.0);
+    vec3 depth = DepthAt(p);
+    float t = material_params.time;
+    float height =
+        WindWaves(p, t, cell).x * WaveRoom(depth.x, open);
+    if (depth.x > 0.0 && depth.x < 4.0) {
+      vec2 wave = SurfPhase(p, depth.x, t);
+      height += SurfHeight(wave.x, SurfStrength(p, wave.y) * open, depth.x) *
+                open * (1.0 - smoothstep(0.6, 1.8, cell));
+    }
+    return height;
+  }
+
+  void Vertex(inout VertexInputs vertex) {
+    vec2 p = vertex.world_position.xz;
+    vec2 eye = vertex.camera_position.xz;
+    v_depth = DepthAt(p);
+    v_open = OpenAt(p);
+    // A vertex on the edge of a coarser ring lies on that ring's line.
+    vec2 seam = vertex.uv;
+    float height =
+        dot(seam, seam) > 0.0
+            ? 0.5 * (WaveHeight(p + seam, eye, v_open) +
+                     WaveHeight(p - seam, eye, v_open))
+            : WaveHeight(p, eye, v_open);
+    vertex.world_position.y += height;
+  }
+}
+
+fragment {
+  #include <water/surf.glsl>
+  #include <water/caustics.glsl>
+
+  vec2 RippleSlope(vec2 p, float t) {
+    vec3 waves[6];
+    waves[0] = vec3(0.955, 0.296, 1.0);
+    waves[1] = vec3(-0.425, 0.905, 0.73);
+    waves[2] = vec3(0.783, -0.622, 0.53);
+    waves[3] = vec3(-0.956, -0.294, 0.389);
+    waves[4] = vec3(0.212, 0.977, 0.271);
+    waves[5] = vec3(-0.119, -0.993, 0.193);
+    vec2 slope = vec2(0.0);
+    for (int i = 0; i < 6; i++) {
+      float k = 6.2831853 / (material_params.ripple_length * waves[i].z);
+      slope += waves[i].xy *
+               (0.03 * cos(k * dot(waves[i].xy, p) - sqrt(9.81 * k) * 0.063 * t));
+    }
+    return slope;
+  }
+
+  float DepthBehind(vec2 uv_offset) {
+    vec2 uv = clamp(GetScreenUv() + uv_offset, 0.001, 0.999);
+    return textureLod(scene_depth, uv, 0.0).r;
+  }
+
+  vec3 SkyToward(vec3 d, float roughness) {
+    return SampleRadianceEnv(prefiltered_radiance,
+                             mat3(frag_info.environment_transform) * d,
+                             roughness) *
+           frag_info.environment_intensity;
+  }
+
+  // What the picture shows where a ray from [from] along [d] meets the scene,
+  // and in alpha whether it does.
+  vec4 MirroredScene(vec3 from, vec3 d) {
+    vec3 eye = frag_info.camera_position.xyz;
+    vec3 forward = frag_info.camera_forward.xyz;
+    // The ray is a line in view space too, so it only turns once.
+    vec3 right = frag_info.camera_right.xyz, up = frag_info.camera_up.xyz;
+    vec3 start = vec3(dot(from - eye, right), dot(from - eye, up),
+                      dot(from - eye, forward));
+    vec3 along = vec3(dot(d, right), dot(d, up), dot(d, forward));
+    vec2 scale = ViewProjectionScale();
+    float t = 0.3, before = 0.0;
+    // The first steps from far water stay within a pixel.
+    while (t < start.z * 0.0006) t *= 1.15;
+    for (int i = 0; i < 28; i++) {
+      if (t > 250.0) break;
+      vec3 at = start + along * t;
+      if (at.z < 1e-5) break;
+      vec2 uv = UvFromViewPosition(at, scale, frag_info.view_projection.xyz);
+      if (min(uv.x, uv.y) < 0.0 || max(uv.x, uv.y) > 1.0) break;
+      float depth = at.z;
+      float scene = textureLod(scene_depth, uv, 0.0).r;
+      if (scene < depth && depth - scene < 2.0 + 0.3 * t) {
+        for (int k = 0; k < 6; k++) {
+          float middle = 0.5 * (before + t);
+          vec2 at = ProjectWorldOffsetToScreenUv(d * middle) - GetScreenUv();
+          bool is_behind =
+              DepthBehind(at) < dot(from + d * middle - eye, forward);
+          if (is_behind) {
+            t = middle;
+          } else {
+            before = middle;
+          }
+        }
+        return vec4(GetSceneColor(ProjectWorldOffsetToScreenUv(d * t) -
+                                  GetScreenUv()), 1.0);
+      }
+      before = t;
+      // A step is as long as what counts as hit is deep.
+      t *= 1.3;
+    }
+    return vec4(0.0);
+  }
+
+  float SunAt(vec3 p) {
+#ifndef FLUTTER_SCENE_SKIP_SHADOWS
+    if (frag_info.casts_shadow > 0.5) {
+      return SampleShadow(p, vec3(0.0, 1.0, 0.0));
+    }
+#endif
+    return 1.0;
+  }
+
+  void Surface(inout MaterialInputs material) {
+    float t = material_params.time;
+    vec3 p = GetWorldPosition();
+    vec3 v = GetViewDirection();
+    float pixel = length(fwidth(p.xz));
+    float distance_to_eye = length(v_viewvector);
+
+    // --- Waves ----------------------------------------------------------------
+    // There is no surf over deeper water or inside a lagoon.
+    vec2 wave = vec2(0.0);
+    float strength = 0.0;
+    if (v_depth.x < 4.0 && v_open > 0.0) {
+      wave = SurfPhase(p.xz, v_depth.x, t);
+      strength = SurfStrength(p.xz, wave.y) * v_open;
+    }
+    vec2 slope = WindWaves(p.xz, t, pixel).yz * WaveRoom(v_depth.x, v_open);
+    if (v_depth.x < 4.0 && v_open > 0.0) {
+      slope += clamp(v_depth.yz * SurfSteepness(wave.x, strength, v_depth.x) *
+                         v_open, -1.1, 1.1) *
+               (1.0 - smoothstep(0.5, 2.0, pixel));
+    }
+    // Ripples too small for a pixel become roughness.
+    float unseen =
+        smoothstep(0.08, 0.4, pixel / material_params.ripple_length);
+    slope += RippleSlope(p.xz, t) * (1.0 - unseen);
+    vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
+
+    // --- Below ----------------------------------------------------------------
+    float water_ahead = max(DepthBehind(vec2(0.0)) - GetFragmentViewDepth(), 0.0);
+    vec3 ray = refract(-v, n, 0.75);
+    float bend = min(water_ahead, 20.0);
+    vec2 uv = ProjectWorldOffsetToScreenUv(ray * bend) - GetScreenUv();
+    vec2 to_edge = 0.9 * mix(GetScreenUv(), 1.0 - GetScreenUv(), step(0.0, uv));
+    uv = clamp(uv, -to_edge, to_edge);
+    // Nothing that stands in front of the water.
+    if (DepthBehind(uv) < GetFragmentViewDepth()) uv = vec2(0.0);
+    float depth = max(p.y - GetSceneWorldPosition(uv).y, 0.0);
+    vec3 bed = p + ray * (depth / max(-ray.y, 0.2));
+    vec3 below = GetSceneColor(uv);
+    vec3 travel = frag_info.directional_light_direction.xyz;
+    bool has_sun = frag_info.has_directional_light > 0.5;
+    if (has_sun && depth > 0.01 && depth < 12.0 && distance_to_eye < 400.0) {
+      float cell = material_params.ripple_length * 0.9;
+      vec2 at = bed.xz - travel.xz / min(travel.y, -0.2) * depth;
+      float detail = 1.0 - smoothstep(0.08, 0.35, pixel / cell);
+      below *= 1.0 + Caustics(at / cell, t * 0.77, detail) * 1.6 *
+                         material_params.caustics * material_params.daylight *
+                         smoothstep(0.01, 0.12, depth) * exp(-depth * 0.45) *
+                         clamp(-travel.y, 0.0, 1.0) * SunAt(bed);
+    }
+    float light = 0.03 + 0.97 * pow(material_params.daylight, 1.5);
+    vec3 water = mix(material_params.shallow_color.rgb,
+                     material_params.deep_color.rgb,
+                     smoothstep(2.0, 24.0, v_depth.x)) * light;
+    vec3 through = exp(-length(bed - p) / material_params.clarity *
+                       vec3(1.0, 0.55, 0.42));
+    vec3 seen = below * through + water * (1.0 - through) +
+                water * 0.45 * (1.0 - exp(-depth * 1.2));
+    // The waterline has no edge.
+    seen = mix(GetSceneColor(vec2(0.0)), seen, smoothstep(0.0, 0.05, depth));
+
+    // --- Above ----------------------------------------------------------------
+    // From afar the eye meets the sides of the waves that face it.
+    float facets = smoothstep(150.0, 2500.0, distance_to_eye);
+    float n_dot_v = max(clamp(dot(n, v), 0.0, 1.0), 0.22 * facets);
+    float fresnel = 0.02 + 0.98 * pow(1.0 - n_dot_v, 5.0);
+    float roughness = max(material_params.roughness, 0.24 * unseen);
+    vec3 up = reflect(-v, n);
+    up = normalize(vec3(up.x, max(abs(up.y), 0.21 * facets), up.z));
+    vec3 mirrored = SkyToward(up, roughness);
+    // The islands mirror in calmer water, or they fall apart in the ripples.
+    vec3 calm = reflect(-v, normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.15)));
+    // Looking down into the water its mirror is too faint to tell what is in it.
+    float shows = smoothstep(0.025, 0.04, fresnel);
+    if (shows > 0.0) {
+      vec4 scene = MirroredScene(p, vec3(calm.x, abs(calm.y), calm.z));
+      mirrored = mix(mirrored, scene.rgb, scene.a * shows);
+    }
+    mirrored *= fresnel;
+
+    // --- Foam -----------------------------------------------------------------
+    float thickness =
+        SurfFoam(wave.x, strength) * smoothstep(1.5, 0.7, v_depth.x);
+    if (v_depth.x > 1.2 && v_open > 0.0) {
+      thickness = max(thickness, Whitecaps(p.xz, t) * v_open *
+                                     smoothstep(1.2, 2.6, v_depth.x) *
+                                     (1.0 - 0.45 * smoothstep(0.08, 0.3, pixel)));
+    }
+    vec2 drifted = p.xz + vec2(t * 0.035, -t * 0.025);
+    float pattern = thickness > 0.0 ? FoamPattern(drifted) : 0.0;
+    float foam = clamp(FoamCover(thickness, pattern, pixel), 0.0, 1.0) *
+                 smoothstep(0.0, 0.03, depth);
+    vec3 white = vec3(0.86, 0.89, 0.9);
+    if (foam > 0.0) {
+      vec2 lumps = vec2(FoamPattern(drifted + vec2(0.12, 0.0)),
+                        FoamPattern(drifted + vec2(0.0, 0.12))) - pattern;
+      n = normalize(n + vec3(-lumps.x, 0.0, -lumps.y) * 3.2 * foam *
+                            (1.0 - smoothstep(0.1, 0.5, pixel)));
+      seen = mix(seen, white * SkyToward(vec3(0.0, 1.0, 0.0), 1.0), foam);
+      mirrored *= 1.0 - foam;
+      fresnel *= 1.0 - foam;
+    }
+
+    material.base_color = vec4(white * foam, 1.0);
+    material.normal = n;
+    material.roughness = mix(roughness, 0.95, foam);
+    material.metallic = 0.0;
+    // The sky's light is in what is seen and mirrored.
+    material.occlusion = 0.0;
+    material.emissive = seen * (1.0 - fresnel) + mirrored;
+    PrepareMaterial(material);
+  }
+}

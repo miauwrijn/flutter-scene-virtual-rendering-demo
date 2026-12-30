@@ -1,0 +1,62 @@
+// The ground on virtual geometry.
+material {
+  name: "GroundClusters",
+  shading_model: lit,
+  blending: opaque,
+  culling: none,
+  writes_depth_override: true,
+  writable_varyings: true,
+  parameters: [
+    // The virtual texture, bound by GroundTexture.
+    { type: sampler2d, name: ground_albedo, hint: default_white },
+    { type: sampler2d, name: ground_normal, hint: default_normal },
+    { type: sampler2d, name: ground_pages },
+    { type: vec4, name: ground_area },
+    { type: vec4, name: ground_pool },
+    { type: vec4, name: ground_sampling, default: [1, 1, -1, 0] },
+    // Metres from the lowest to the highest point of the relief.
+    { type: float, name: relief, default: 0.2 },
+    // Seconds, and how high the waves run up the sand (m).
+    { type: vec2, name: shore, default: [0, 0.35] },
+    // 1 colors the levels of the virtual texture, 2 its missing pages.
+    { type: float, name: show_pages, default: 0 },
+    // Filled by the engine.
+    { type: float, name: geometry_material },
+    { type: vec2, name: geometry_tile_size },
+    { type: vec3, name: geometry_screen_corner },
+    { type: vec3, name: geometry_screen_right },
+    { type: vec3, name: geometry_screen_down },
+    { type: sampler2d, name: geometry_surface_a },
+    { type: sampler2d, name: geometry_surface_b },
+    { type: sampler2d, name: geometry_tiles, stage: vertex },
+  ],
+}
+
+vertex {
+  #include <virtual_geometry_tile_cull.glsl>
+
+  void Vertex(inout VertexInputs vertex) { PlaceGeometryTile(vertex); }
+}
+
+fragment {
+  #include <impostor_depth.glsl>
+  // Has to be named here for the engine to see which pages are wanted.
+  #include <virtual_texture.glsl>
+  #include <terrain/ground.glsl>
+  #include <virtual_geometry_surface.glsl>
+
+  void Surface(inout MaterialInputs material) {
+    GeometrySurface surface = ReadGeometrySurface();
+    ShadeGeometrySurface(surface);
+    material.depth_override =
+        WorldPosToClipDepth(surface.position, GetPassViewProjection());
+    if (surface.debug) {
+      material.base_color = vec4(0.0, 0.0, 0.0, 1.0);
+      material.emissive = surface.color;
+      PrepareMaterial(material);
+      return;
+    }
+    ShadeGround(material, surface.position, surface.normal,
+                surface.position_dx, surface.position_dy);
+  }
+}

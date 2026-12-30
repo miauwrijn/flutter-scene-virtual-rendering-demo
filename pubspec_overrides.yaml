@@ -1,0 +1,13 @@
+# Takes the engine straight from the folder on this Mac, with the changes there
+# that are not committed yet. Delete this file once they are pushed.
+dependency_overrides:
+  flutter_scene:
+    path: /Users/maurijn/Documents/Code/flutter_scene_next/packages/flutter_scene
+  scene:
+    path: /Users/maurijn/Documents/Code/flutter_scene_next/packages/scene
+  scene3d:
+    path: /Users/maurijn/Documents/Code/flutter_scene_next/packages/scene3d
+  scene_core:
+    path: /Users/maurijn/Documents/Code/flutter_scene_next/packages/scene_core
+  scene_text:
+    path: /Users/maurijn/Documents/Code/flutter_scene_next/packages/scene_text

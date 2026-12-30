@@ -1,0 +1,78 @@
+name: virtual_rendering_demo
+description: >-
+  An island drawn with virtual geometry, virtual shadow maps, virtual texturing
+  and surface cache lighting in flutter_scene.
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_scene:
+    git:
+      url: https://github.com/miauwrijn/flutter_scene.git
+      ref: feature/spatium-seams
+      path: packages/flutter_scene
+  hooks: ^2.0.0
+  material_ui: ^1.14.0
+  path_provider: ^2.1.0
+  vector_math: ^2.1.4
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+# The packages flutter_scene is made of, from the same branch.
+dependency_overrides:
+  scene:
+    git:
+      url: https://github.com/miauwrijn/flutter_scene.git
+      ref: feature/spatium-seams
+      path: packages/scene
+  scene3d:
+    git:
+      url: https://github.com/miauwrijn/flutter_scene.git
+      ref: feature/spatium-seams
+      path: packages/scene3d
+  scene_core:
+    git:
+      url: https://github.com/miauwrijn/flutter_scene.git
+      ref: feature/spatium-seams
+      path: packages/scene_core
+  scene_text:
+    git:
+      url: https://github.com/miauwrijn/flutter_scene.git
+      ref: feature/spatium-seams
+      path: packages/scene_text
+
+hooks:
+  user_defines:
+    flutter_scene:
+      # The debug views the panel offers.
+      debug_views: true
+      flutter_scene_webgpu: true
+      # The variants made for an app cannot find the files its materials
+      # include (see includeDirectories in hook/build.dart).
+      shader_variants: generic
+    virtual_rendering_demo:
+      flutter_scene_debug_views: true
+      flutter_scene_webgpu: true
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/models/
+    - assets/plants/
+    - assets/textures/
+    # Everything hook/build.dart makes: shader bundles and materials.
+    - flutter_scene_generated/
+    - path: flutter_scene_generated/metal_desktop/
+      platforms:
+        - macos
+    - path: flutter_scene_generated/opengl_es/
+      platforms:
+        - web
