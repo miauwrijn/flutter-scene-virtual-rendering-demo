@@ -2,13 +2,14 @@
 // transmission takes the sun's light after its shadow and facing, which leave
 // nothing on the side of a leaf the eye sees against the sun.
 
-// The sun's shadow from the leaf's far side.
+// The sun's shadow at the leaf, which is thin enough for one lookup to serve
+// both of its sides.
 float SunBehindLeaf(vec3 n_geometry) {
 #if !defined(FLUTTER_SCENE_SKIP_SHADOWS) && \
     !defined(FLUTTER_SCENE_NO_DIRECTIONAL_LIGHT) && \
     !defined(FLUTTER_SCENE_NO_ENGINE_RADIANCE)
   if (frag_info.casts_shadow > 0.5) {
-    return SampleShadow(v_position, -n_geometry);
+    return SampleFragmentShadow(v_position, n_geometry);
   }
 #endif
   return 1.0;

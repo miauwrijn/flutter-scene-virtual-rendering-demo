@@ -55,7 +55,9 @@ class IslandScene {
 
   final DirectionalLight _sun = DirectionalLight(
     castsShadow: true,
-    shadowMaxDistance: 300,
+    // Past the farthest island in view, since a forest turns much lighter where
+    // its trees stop shading each other.
+    shadowMaxDistance: 1500,
     angularRadius: 0.0047,
   );
 
@@ -183,6 +185,8 @@ class IslandScene {
     _scene.globalIllumination.surfaceCache
       ..maxRaysPerFrame = 1 << 14
       ..updateInterval = 2
+      // The longest rays through the forests held up all others.
+      ..maxRaySteps = 256
       // Half a kilometre around the eye. Crowns turn from dark to lit where it
       // ends, which showed at the 64 metres of five.
       ..cascadeCount = kIsWeb ? 5 : 8;
