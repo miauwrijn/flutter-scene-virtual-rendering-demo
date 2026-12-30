@@ -11,10 +11,12 @@ import '../rendering/bake_cache.dart';
 import 'grass_patch.dart';
 import 'leaf_mask.dart';
 import 'placement.dart';
+import 'plain_plants.dart';
 import 'plant_group.dart';
 import 'plant_materials.dart';
 import 'plant_model.dart';
 import 'species.dart';
+import 'strap_leaves.dart';
 
 /// Everything that grows on the islands and the stones between, as instances of
 /// virtual geometry. Each kind appears once it is baked.
@@ -36,6 +38,13 @@ class PlantField {
     node.add(added);
     return added;
   }
+
+  final PlainPlants _plain = PlainPlants();
+
+  /// Whether virtual geometry draws the plants, or else ordinary meshes.
+  set usesVirtualGeometry(bool value) => _plain.isShown = !value;
+
+  void update(Vector3 eye) => _plain.update(eye);
 
   void show(PlantGroup group, bool isShown) =>
       _groups[group]!.visible = isShown;
@@ -111,7 +120,7 @@ class PlantField {
           : _bakeWood(species.model, wood),
       crown == null
           ? Future<VirtualGeometry?>.value()
-          : _bakeCrown(species.model, model.bytes, crown),
+          : _bakeCrown(species, model.bytes, crown),
     ).wait;
     final group = PlantGroup.of(species.covering);
     if (woodGeometry != null) {
@@ -120,10 +129,20 @@ class PlantField {
         woodGeometry,
         _materials.coverings[species.covering]!,
         transforms,
+        mesh: wood!,
       );
     }
     if (crownGeometry != null) {
-      _add(group, crownGeometry, _materials.leaves, transforms);
+      _add(
+        group,
+        crownGeometry,
+        species.hasStraps ? _materials.fronds : _materials.leaves,
+        transforms,
+        mesh: species.hasStraps
+            ? crown!.twig.withTexCoords(StrapLeaves.texCoords(crown))
+            : crown!.twig,
+        crown: crown,
+      );
     }
   }
 
@@ -174,25 +193,24 @@ class PlantField {
       ),
     );
     final random = math.Random(seed);
-    // Its shadow is the darkening of the blades toward the ground, and a
-    // million blades would only slow the traced light down.
-    _add(PlantGroup.grass, geometry, _materials.grass, [
-        transforms,
-      ], drawDistance: () => from + (to - from) * random.nextDouble())
-      ..shadowCastingMode = ShadowCastingMode.off
-      ..contributesToGlobalIllumination = false;
+    _add(
+      PlantGroup.grass,
+      geometry,
+      _materials.grass,
+      [transforms],
+      mesh: patch,
+      drawDistance: () => from + (to - from) * random.nextDouble(),
+    );
   }
 
   Future<void> _placeBoulders() async {
     final boulder = (await _load('granite_boulder')).wood!;
     final center = boulder.bounds.center..y = 0;
-    final geometry = await _bakeWood(
-      'granite_boulder',
-      boulder.translated(-center),
-    );
+    final mesh = boulder.translated(-center);
+    final geometry = await _bakeWood('granite_boulder', mesh);
     _add(PlantGroup.stones, geometry, _materials.coverings[Covering.granite]!, [
       _placement.boulders,
-    ]);
+    ], mesh: mesh);
   }
 
   static Future<PlantModel> _load(String name) async {
@@ -215,17 +233,21 @@ class PlantField {
       );
 
   Future<VirtualGeometry> _bakeCrown(
-    String name,
+    Species species,
     Uint8List source,
     Crown crown,
   ) {
     final twig = crown.twig;
+    final texCoords = species.hasStraps
+        ? StrapLeaves.texCoords(crown)
+        : twig.texCoords;
     final triangles = twig.triangleCount * crown.placements.length;
     final voxelsPerTriangle = math.min(0.25, 120000 / triangles);
     return _cache.geometry(
-      '${name}_crown',
+      '${species.model}_crown',
       sources: [
         source,
+        if (species.hasStraps) texCoords!,
         Float64List.fromList([
           voxelsPerTriangle,
           _simpleCrown.toDouble(),
@@ -237,7 +259,7 @@ class PlantField {
       bake: () => VirtualGeometry.bakeFoliage(
         positions: twig.positions,
         normals: twig.normals,
-        texCoords: twig.texCoords,
+        texCoords: texCoords,
         colors: twig.colors,
         indices: twig.indices,
         leafOfTriangle: crown.leafOfTriangle,
@@ -259,28 +281,44 @@ class PlantField {
     );
   }
 
-  Node _add(
+  void _add(
     PlantGroup group,
     VirtualGeometry geometry,
     Material material,
     List<Float32List> transforms, {
+    required TriangleMesh mesh,
+    Crown? crown,
     double Function()? drawDistance,
   }) {
-    final mesh = InstancedMesh(geometry: geometry, material: material);
+    final plants = InstancedMesh(geometry: geometry, material: material);
     for (final list in transforms) {
       for (var i = 0; i < list.length; i += 16) {
-        mesh.addInstance(
+        plants.addInstance(
           Matrix4.fromList(list.sublist(i, i + 16)),
           drawDistance: drawDistance?.call() ?? 0,
         );
       }
     }
-    sourceTriangles += geometry.sourceTriangleCount * mesh.instanceCount;
-    instances += mesh.instanceCount;
+    sourceTriangles += geometry.sourceTriangleCount * plants.instanceCount;
+    instances += plants.instanceCount;
     final added = Node()
-      ..addComponent(InstancedMeshComponent(mesh))
+      ..addComponent(InstancedMeshComponent(plants))
       ..shadowStatic = true;
-    _groups[group]!.add(added);
-    return added;
+    if (drawDistance != null) {
+      // Its shadow is the darkening of the blades toward the ground, and a
+      // million blades would only slow the traced light down.
+      added
+        ..shadowCastingMode = ShadowCastingMode.off
+        ..contributesToGlobalIllumination = false;
+    }
+    final parent = _groups[group]!..add(added);
+    _plain.add(
+      parent: parent,
+      node: added,
+      simplified: plants,
+      mesh: mesh,
+      material: _materials.plainOf(material),
+      crown: crown,
+    );
   }
 }

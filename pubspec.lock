@@ -163,9 +163,11 @@ packages:
   flutter_scene:
     dependency: "direct main"
     description:
-      path: "/Users/maurijn/Documents/Code/flutter_scene_next/packages/flutter_scene"
-      relative: false
-    source: path
+      path: "packages/flutter_scene"
+      ref: "feature/spatium-seams"
+      resolved-ref: "298f465893f4bf3be748cd70f506ab712513c2e9"
+      url: "https://github.com/miauwrijn/flutter_scene.git"
+    source: git
     version: "0.25.1"
   flutter_test:
     dependency: "direct dev"
@@ -420,30 +422,38 @@ packages:
   scene:
     dependency: "direct overridden"
     description:
-      path: "/Users/maurijn/Documents/Code/flutter_scene_next/packages/scene"
-      relative: false
-    source: path
+      path: "packages/scene"
+      ref: "feature/spatium-seams"
+      resolved-ref: "298f465893f4bf3be748cd70f506ab712513c2e9"
+      url: "https://github.com/miauwrijn/flutter_scene.git"
+    source: git
     version: "0.5.0"
   scene3d:
     dependency: "direct overridden"
     description:
-      path: "/Users/maurijn/Documents/Code/flutter_scene_next/packages/scene3d"
-      relative: false
-    source: path
+      path: "packages/scene3d"
+      ref: "feature/spatium-seams"
+      resolved-ref: "298f465893f4bf3be748cd70f506ab712513c2e9"
+      url: "https://github.com/miauwrijn/flutter_scene.git"
+    source: git
     version: "0.25.0"
   scene_core:
     dependency: "direct overridden"
     description:
-      path: "/Users/maurijn/Documents/Code/flutter_scene_next/packages/scene_core"
-      relative: false
-    source: path
+      path: "packages/scene_core"
+      ref: "feature/spatium-seams"
+      resolved-ref: "298f465893f4bf3be748cd70f506ab712513c2e9"
+      url: "https://github.com/miauwrijn/flutter_scene.git"
+    source: git
     version: "0.25.0"
   scene_text:
     dependency: "direct overridden"
     description:
-      path: "/Users/maurijn/Documents/Code/flutter_scene_next/packages/scene_text"
-      relative: false
-    source: path
+      path: "packages/scene_text"
+      ref: "feature/spatium-seams"
+      resolved-ref: "298f465893f4bf3be748cd70f506ab712513c2e9"
+      url: "https://github.com/miauwrijn/flutter_scene.git"
+    source: git
     version: "0.1.0"
   sky_engine:
     dependency: transitive
@@ -494,10 +504,10 @@ packages:
     dependency: transitive
     description:
       name: test_api
-      sha256: "66fba8bafcac29831bcc317f93836447cdf6dc24da57d773d0be5665f5d8d544"
+      sha256: "0a10344e901e5b2e63819567951cb6a06673ed6b84f40462188ff5a0c41f371f"
       url: "https://pub.dev"
     source: hosted
-    version: "0.7.16"
+    version: "0.7.14"
   vector_math:
     dependency: "direct main"
     description:
@@ -548,4 +558,4 @@ packages:
     version: "2.2.4"
 sdks:
   dart: ">=3.13.5 <4.0.0"
-  flutter: ">=3.47.0"
+  flutter: ">=3.47.6"

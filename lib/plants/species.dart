@@ -56,6 +56,9 @@ enum Species {
   final String model;
   final Covering covering;
 
+  /// Whether its leaves are long and narrow, folded along the middle.
+  bool get hasStraps => covering == Covering.palm;
+
   /// Whether it keeps still in the wind.
   bool get isStone => covering.isStone;
 

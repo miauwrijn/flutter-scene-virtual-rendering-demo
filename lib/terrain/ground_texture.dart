@@ -14,6 +14,7 @@ class GroundLayerStyle {
     required this.tiling,
     required this.contrast,
     required this.displacement,
+    required this.pebbles,
     this.tint = (1, 1, 1),
   });
 
@@ -25,6 +26,9 @@ class GroundLayerStyle {
 
   /// Metres from its lowest to its highest point.
   final double displacement;
+
+  /// How many pebbles lie on it, from 0 to 1.
+  final double pebbles;
 
   /// Linear, over the texture.
   final (double, double, double) tint;
@@ -41,23 +45,27 @@ class GroundTexture {
       tiling: 2.6,
       contrast: 0.1,
       displacement: 0.05,
+      pebbles: 0.08,
     ),
     GroundLayer.rock: GroundLayerStyle(
       tiling: 3.6,
       contrast: 0.08,
       displacement: 0.2,
+      pebbles: 0.35,
       tint: (0.487, 0.8, 0.878),
     ),
     GroundLayer.sand: GroundLayerStyle(
-      tiling: 3.2,
+      tiling: SandRelief.tiling,
       contrast: 0.08,
-      displacement: 0.1,
+      displacement: SandRelief.depth,
+      pebbles: 0.7,
       tint: (1.447, 1.667, 2.226),
     ),
     GroundLayer.shell: GroundLayerStyle(
       tiling: 1.8,
       contrast: 0.06,
       displacement: 0.1,
+      pebbles: 0.9,
       tint: (3.788, 4.447, 5.39),
     ),
   };
@@ -72,7 +80,6 @@ class GroundTexture {
 
   static Future<GroundTexture> load(
     IslandMap map,
-    Float32List sandRelief,
     gpu.Shader bakeShader,
   ) async {
     // Read at a chosen mip in the shader, which keeps the four layers of a
@@ -118,7 +125,6 @@ class GroundTexture {
     set('layer_shares', _cells(map.layers));
     set('growth', _cells(map.growth));
     set('surface', _surface(map));
-    set('sand_relief', SandRelief.texture(sandRelief));
     texture.setUniformBlockFromFloats('GroundInfo', _info());
     return GroundTexture._(texture);
   }
@@ -180,11 +186,12 @@ class GroundTexture {
       // hexagons.
       23,
       0.08,
-      0.06,
+      SandRelief.turn,
       relief,
       grass.r, grass.g, grass.b, 0.85,
-      SandRelief.width,
-      SandRelief.depth,
+      for (final layer in layers) layer.pebbles,
+      SandRelief.repeats.toDouble(),
+      0,
       0,
       0,
     ];

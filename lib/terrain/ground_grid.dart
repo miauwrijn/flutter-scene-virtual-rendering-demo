@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_scene/scene.dart';
@@ -53,39 +54,74 @@ class GroundGrid {
   /// Where the sea is deeper than [deepest] metres nothing shows through it,
   /// and there is no ground.
   ///
-  /// Grass hides what the relief would do to the ground under it, so that part
-  /// is a mesh of its own, for less to draw. The two overlap by a cell, or a
-  /// ripple could leave a gap between them.
-  ({TriangleMesh bare, TriangleMesh grassy}) meshes(
+  /// Grass hides what the relief would do to the ground under it, and rock has
+  /// not the shape of sand, so those are a mesh of their own, for less to draw.
+  /// The two overlap by a cell, or the relief could leave a gap between them.
+  ///
+  /// The sea smooths the sand under it, so the bed is part of the flat mesh. It
+  /// comes up through the relief as the water gets deeper, and fills the hollows
+  /// first.
+  ({TriangleMesh bare, TriangleMesh covered}) meshes(
     IslandMap map, {
     double deepest = 16,
   }) {
     final cells = side - 1;
-    final isGrassy = Uint8List(cells * cells);
+    final isCovered = Uint8List(cells * cells);
     for (var row = 0; row < cells; row++) {
       for (var column = 0; column < cells; column++) {
         final x = IslandMap.originX + (column + 0.5) * step;
         final z = IslandMap.originZ + (row + 0.5) * step;
         final isUnder =
             heights[row * side + column] > 0.4 &&
-            map.growthAt(Growth.grass, x, z) > _hidingGrass;
-        isGrassy[row * cells + column] = isUnder ? 1 : 0;
+            (map.growthAt(Growth.grass, x, z) > _hidingGrass ||
+                map.shareAt(GroundLayer.rock, x, z) > 0.5);
+        isCovered[row * cells + column] = isUnder ? 1 : 0;
       }
     }
     bool isInner(int column, int row) {
       for (var r = row - 1; r <= row + 1; r++) {
         for (var c = column - 1; c <= column + 1; c++) {
           if (r < 0 || c < 0 || r >= cells || c >= cells) return false;
-          if (isGrassy[r * cells + c] == 0) return false;
+          if (isCovered[r * cells + c] == 0) return false;
         }
       }
       return true;
     }
 
+    double corner(int c, int r, double Function(double, double) choose) {
+      final at = r * side + c;
+      return choose(
+        choose(heights[at], heights[at + 1]),
+        choose(heights[at + side], heights[at + side + 1]),
+      );
+    }
+
     return (
-      bare: _mesh(map, deepest, (c, r) => !isInner(c, r)),
-      grassy: _mesh(map, deepest, (c, r) => isGrassy[r * cells + c] == 1),
+      bare: _mesh(
+        map,
+        deepest,
+        (c, r) => !isInner(c, r) && corner(c, r, math.max) > _smoothBelow,
+      ),
+      covered: _mesh(
+        map,
+        deepest,
+        (c, r) =>
+            isCovered[r * cells + c] == 1 || corner(c, r, math.min) < _reliefTo,
+        lift: _bedLift,
+      ),
     );
+  }
+
+  /// The heights from the sea between which the bed rises through the relief.
+  static const double _reliefTo = -0.02, _smoothBelow = -0.5;
+
+  /// How far the flat bed lies over the middle of the relief where the ground
+  /// has [height].
+  static double _bedLift(double height) {
+    if (height > 0.35) return 0;
+    const most = SandRelief.depth / 2;
+    final t = ((_reliefTo - height) / (_reliefTo - _smoothBelow)).clamp(0, 1);
+    return most * (2 * t - 1);
   }
 
   /// The growth of grass that hides the relief of the ground.
@@ -94,8 +130,9 @@ class GroundGrid {
   TriangleMesh _mesh(
     IslandMap map,
     double deepest,
-    bool Function(int column, int row) has,
-  ) {
+    bool Function(int column, int row) has, {
+    double Function(double height)? lift,
+  }) {
     final positions = <double>[], normals = <double>[], texCoords = <double>[];
     final indices = <int>[];
     // The vertex of each point of the grid, once it is used.
@@ -105,7 +142,8 @@ class GroundGrid {
       if (vertices[at] >= 0) return vertices[at];
       final x = IslandMap.originX + column * step;
       final z = IslandMap.originZ + row * step;
-      positions.addAll([x, heights[at], z]);
+      final height = heights[at];
+      positions.addAll([x, height + (lift?.call(height) ?? 0), z]);
       normals.addAll(map.normalAt(x, z).storage);
       texCoords.addAll([x / SandRelief.width, z / SandRelief.width]);
       return vertices[at] = positions.length ~/ 3 - 1;

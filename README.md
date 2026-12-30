@@ -7,7 +7,7 @@ virtualized renderer does in one scene. It uses a branch of a fork, see
 
 - **Virtual geometry** for the ground, the plants, the stones, the wreck and the
   tentacles: billions of triangles in the scene, of which a few million are
-  drawn. Up close the sand's ripples displace the ground's triangles.
+  drawn. Up close the heights of the sand's scan displace the ground's triangles.
 - **Skinned virtual geometry** for the tentacles, which bend with 20 joints and
   swell with morph targets. Their material scatters light under the skin.
 - **Virtual shadow maps** for the sun.

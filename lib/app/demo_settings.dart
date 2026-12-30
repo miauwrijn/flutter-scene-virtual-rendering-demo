@@ -63,7 +63,7 @@ class DemoSettings {
 
   /// The clouds and the haze over the scene, with all they cost.
   bool atmosphere = true;
-  bool sandRipples = true;
+  bool sandRelief = true;
   bool contactShadows = true;
   bool bloom = true;
   bool autoExposure = true;
@@ -80,7 +80,7 @@ class DemoSettings {
   /// which the scene is drawn in another way.
   void setAll(bool on) {
     virtualShadows = surfaceCache = clouds = wind = on;
-    atmosphere = sandRipples = contactShadows = bloom = on;
+    atmosphere = sandRelief = contactShadows = bloom = on;
     autoExposure = colorGrading = antiAliasing = motion = on;
     hidden.clear();
     if (!on) hidden.addAll(ScenePart.values);

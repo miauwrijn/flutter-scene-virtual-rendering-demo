@@ -30,6 +30,14 @@ class TriangleMesh {
     ?colors,
   ];
 
+  TriangleMesh withTexCoords(Float32List texCoords) => TriangleMesh(
+    positions: positions,
+    normals: normals,
+    indices: indices,
+    texCoords: texCoords,
+    colors: colors,
+  );
+
   /// The mesh moved by [offset].
   TriangleMesh translated(Vector3 offset) {
     final moved = Float32List.fromList(positions);

@@ -34,5 +34,13 @@
     "CloudsFragment": {
         "type": "fragment",
         "file": "shaders/sky/clouds.frag"
+    },
+    "SeaMaskFragment": {
+        "type": "fragment",
+        "file": "shaders/water/sea_mask.frag"
+    },
+    "WaterlineFragment": {
+        "type": "fragment",
+        "file": "shaders/water/waterline.frag"
     }
 }

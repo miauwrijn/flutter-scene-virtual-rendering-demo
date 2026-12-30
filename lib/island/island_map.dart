@@ -151,14 +151,21 @@ class IslandMap {
   };
 
   /// How much of [kind] grows at a point, from 0 to 1.
-  double growthAt(Growth kind, double x, double z) {
+  double growthAt(Growth kind, double x, double z) =>
+      _shareAt(growth, kind.index, x, z);
+
+  /// How much of the ground at a point is [layer], from 0 to 1.
+  double shareAt(GroundLayer layer, double x, double z) =>
+      _shareAt(layers, layer.index, x, z);
+
+  static double _shareAt(Uint8List cells, int channel, double x, double z) {
     final fx = (x - originX) / cellSize, fz = (z - originZ) / cellSize;
     final column = fx.floor(), row = fz.floor();
     if (column < 0 || row < 0 || column >= size - 1 || row >= size - 1) {
       return 0;
     }
     final tx = fx - column, tz = fz - row;
-    double cell(int c, int r) => growth[(r * size + c) * 4 + kind.index] / 255;
+    double cell(int c, int r) => cells[(r * size + c) * 4 + channel] / 255;
     return (cell(column, row) * (1 - tx) + cell(column + 1, row) * tx) *
             (1 - tz) +
         (cell(column, row + 1) * (1 - tx) + cell(column + 1, row + 1) * tx) *

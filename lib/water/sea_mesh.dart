@@ -48,7 +48,7 @@ abstract final class SeaMesh {
         }
       }
     }
-    return MeshGeometry.fromArrays(
+    return _TwoSided(
       positions: Float32List.fromList(positions),
       normals: Float32List.fromList([
         for (var i = 0; i < positions.length; i += 3) ...[0, 1, 0],
@@ -57,4 +57,19 @@ abstract final class SeaMesh {
       indices: indices,
     );
   }
+}
+
+class _TwoSided extends MeshGeometry {
+  _TwoSided({
+    required super.positions,
+    required super.normals,
+    required super.texCoords,
+    required super.indices,
+  }) : super.fromArrays();
+
+  // The waterline needs the surface from below too, and its mask goes by the
+  // geometry instead of the material.
+  @override
+  // ignore: invalid_use_of_internal_member
+  bool get isDoubleSided => true;
 }

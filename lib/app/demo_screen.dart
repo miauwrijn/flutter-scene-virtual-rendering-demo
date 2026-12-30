@@ -89,10 +89,7 @@ class _DemoScreenState extends State<DemoScreen> {
     _meter.tick();
     final island = _island;
     if (island == null) return;
-    final eye = _controller.position;
-    final lowest = island.lowestEye(eye.x, eye.z);
-    if (eye.y < lowest) _controller.position = eye..y = lowest;
-    island.update(elapsed, eye);
+    island.update(elapsed, deltaSeconds, _controller.position);
   }
 
   @override
@@ -117,12 +114,15 @@ class _DemoScreenState extends State<DemoScreen> {
           bottom: 16,
           child: Align(
             alignment: Alignment.topLeft,
-            child: ControlPanel(
-              settings: _settings,
-              meter: _meter,
-              status: _status,
-              onViewpoint: (viewpoint) => setState(() => _look(viewpoint)),
-              onChanged: () => setState(() => _island?.apply(_settings)),
+            // The keys keep flying the camera after a click on the panel.
+            child: ExcludeFocus(
+              child: ControlPanel(
+                settings: _settings,
+                meter: _meter,
+                status: _status,
+                onViewpoint: (viewpoint) => setState(() => _look(viewpoint)),
+                onChanged: () => setState(() => _island?.apply(_settings)),
+              ),
             ),
           ),
         ),

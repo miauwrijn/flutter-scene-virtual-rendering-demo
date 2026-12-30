@@ -13,17 +13,28 @@ struct HexTiles {
   vec3 weight;
 };
 
-vec2 HexHash(vec2 p) {
-  vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
-  q += dot(q, q.yzx + 33.33);
-  return fract((q.xx + q.yz) * q.zy);
+int HexMix(int n) { return ((34 * n + 1) * n) % 289; }
+
+// Three values from 0 to 1. In whole numbers, as SandRelief
+// (lib/terrain/sand_relief.dart) has to find the same ones. With [repeats]
+// above 0 the layout repeats after that many of the texture, an even number.
+vec3 HexHash(vec2 corner, float repeats) {
+  if (repeats > 0.0) {
+    float around = floor((corner.y + 0.5) / (4.0 * repeats));
+    corner += vec2(2.0, -4.0) * repeats * around;
+    float wide = 3.5 * repeats;
+    corner.x -= wide * floor((corner.x + 0.5) / wide);
+  }
+  ivec2 at = ivec2(corner - 289.0 * floor((corner + 0.5) / 289.0));
+  int a = HexMix(HexMix(at.x) + at.y);
+  int b = HexMix(a);
+  return vec3(a, b, HexMix(b)) / 289.0;
 }
 
 // [rotation] is the largest turn, 1 being half a circle.
-HexTiles MakeHexTiles(vec2 uv, float rotation) {
-  const float scale = 3.4641016;
-  vec2 st = uv * scale;
-  vec2 skewed = vec2(st.x - 0.57735027 * st.y, 1.15470054 * st.y);
+HexTiles MakeHexTiles(vec2 uv, float rotation, float repeats) {
+  // Hexagons a hundredth narrower than regular, so that whole ones fit.
+  vec2 skewed = vec2(3.5 * uv.x - 2.0 * uv.y, 4.0 * uv.y);
   vec2 cell = floor(skewed);
   vec2 f = skewed - cell;
   float rest = 1.0 - f.x - f.y;
@@ -36,14 +47,14 @@ HexTiles MakeHexTiles(vec2 uv, float rotation) {
   corner[1] = cell + vec2(s, 1.0 - s);
   corner[2] = cell + vec2(1.0 - s, s);
   for (int i = 0; i < 3; i++) {
-    float angle = (HexHash(corner[i].yx + vec2(17.5, 91.5)).x * 2.0 - 1.0) *
-                  3.14159265 * rotation;
+    vec3 random = HexHash(corner[i], repeats);
+    float angle = (random.z * 2.0 - 1.0) * 3.14159265 * rotation;
     vec2 turn = vec2(cos(angle), sin(angle));
-    vec2 center = vec2(corner[i].x + 0.5 * corner[i].y,
-                       0.8660254 * corner[i].y) / scale;
+    vec2 center = vec2((corner[i].x + 0.5 * corner[i].y) / 3.5,
+                       corner[i].y * 0.25);
     vec2 d = uv - center;
     tiles.uv[i] = vec2(turn.x * d.x - turn.y * d.y, turn.y * d.x + turn.x * d.y) +
-                  center + HexHash(corner[i] + 0.5);
+                  center + random.xy;
     tiles.turn[i] = turn;
   }
   return tiles;

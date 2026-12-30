@@ -14,10 +14,13 @@ material {
     { type: vec4, name: ground_area },
     { type: vec4, name: ground_pool },
     { type: vec4, name: ground_sampling, default: [1, 1, -1, 0] },
+    // The heights of the ground without its relief.
+    { type: sampler2d, name: ground_heights },
+    { type: vec4, name: ground_heights_area, default: [0, 0, 0, 0] },
     // Metres from the lowest to the highest point of the relief.
     { type: float, name: relief, default: 0.2 },
     // Seconds, and how high the waves run up the sand (m).
-    { type: vec2, name: shore, default: [0, 0.35] },
+    { type: vec2, name: shore, default: [0, 0.25] },
     // 1 colors the levels of the virtual texture, 2 its missing pages.
     { type: float, name: show_pages, default: 0 },
     // Filled by the engine.

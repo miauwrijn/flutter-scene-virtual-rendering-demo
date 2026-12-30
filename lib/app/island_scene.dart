@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show compute, kIsWeb;
 import 'package:flutter_scene/gpu.dart' as gpu;
@@ -20,6 +19,7 @@ import '../terrain/ground_grid.dart';
 import '../terrain/sand_relief.dart';
 import '../terrain/terrain.dart';
 import '../water/sea.dart';
+import '../water/waterline_pass.dart';
 import '../wreck/shipwreck.dart';
 import 'demo_settings.dart';
 import 'viewpoints.dart';
@@ -28,7 +28,6 @@ import 'viewpoints.dart';
 class IslandScene {
   IslandScene._(
     this._scene,
-    this._map,
     this._terrain,
     this._sea,
     this._sky,
@@ -37,10 +36,10 @@ class IslandScene {
     this._cache,
     this._skyTables,
     this._atmosphere,
+    this._waterline,
   );
 
   final Scene _scene;
-  final IslandMap _map;
   final Terrain _terrain;
   final Sea _sea;
   final Sky _sky;
@@ -49,6 +48,7 @@ class IslandScene {
   final BakeCache _cache;
   final SkyTables _skyTables;
   final AtmospherePass _atmosphere;
+  final WaterlinePass _waterline;
   Node? _wreck;
   Tentacles? _tentacles;
   DemoSettings? _settings;
@@ -82,15 +82,15 @@ class IslandScene {
       await gpu.resolveShaderBundleKey('island'),
     ))!;
     onStep('Raising the islands');
-    final (map, grid, meshes, sandRelief, placement) = await compute(
-      _makeIsland,
-      Viewpoint.clearings,
-    );
+    final ((map, grid, meshes, placement), sandRelief) = await (
+      compute(_makeIsland, Viewpoint.clearings),
+      SandRelief.load(),
+    ).wait;
     onStep('Shaping the ground');
     final cache = BakeCache();
     final (terrain, sea, sky) = await (
       Terrain.load(map, grid, meshes, sandRelief, cache, shaders),
-      Sea.load(map),
+      Sea.load(map, shaders),
       Sky.load(shaders),
     ).wait;
     final materials = await PlantMaterials.load(terrain.bindBlend);
@@ -99,7 +99,6 @@ class IslandScene {
     sky.view.setTexture('air_table', skyTables.air, sampler: SkyTables.linear);
     final island = IslandScene._(
       scene,
-      map,
       terrain,
       sea,
       sky,
@@ -108,6 +107,7 @@ class IslandScene {
       cache,
       skyTables,
       AtmospherePass(sky, skyTables, shaders),
+      WaterlinePass(sea.node, shaders),
     ).._setUp();
     scene
       ..add(terrain.node)
@@ -140,15 +140,14 @@ class IslandScene {
   static (
     IslandMap,
     GroundGrid,
-    ({TriangleMesh bare, TriangleMesh grassy}),
-    Float32List,
+    ({TriangleMesh bare, TriangleMesh covered}),
     Placement,
   )
   _makeIsland(List<(double, double)> clearings) {
     final map = IslandMap.generate(clearings: clearings);
     // The browser bakes on the page's own thread.
     final grid = GroundGrid.of(map, divisions: kIsWeb ? 1 : 2);
-    return (map, grid, grid.meshes(map), SandRelief.build(), Placement.on(map));
+    return (map, grid, grid.meshes(map), Placement.on(map));
   }
 
   void _setUp() {
@@ -157,6 +156,7 @@ class IslandScene {
       ..directionalLight = _sun
       ..skybox = Skybox(_sky.view)
       ..addRenderPass(_skyTables)
+      ..addRenderPass(_waterline)
       ..skyEnvironment = SkyEnvironment(
         _sky.source,
         refresh: SkyEnvironmentRefresh.manual,
@@ -167,7 +167,7 @@ class IslandScene {
       // As much detail in a forest as half a million gave before its needles
       // merged sooner.
       ..virtualGeometry.maxClusters = 320 * 1024
-      // The sand's ripples are shaded from their height map, so larger triangles
+      // The sand's relief is shaded from their height map, so larger triangles
       // look the same.
       ..virtualGeometry.displacementPixels = 6
       ..virtualGeometry.collectStatistics = true
@@ -234,6 +234,7 @@ class IslandScene {
     _terrain
       ..usesVirtualGeometry = settings.virtualGeometry
       ..view = view.ground;
+    _plants.usesVirtualGeometry = settings.virtualGeometry;
     _plantMaterials.hasWind = settings.wind;
     _sky
       ..hasClouds = settings.clouds
@@ -268,13 +269,17 @@ class IslandScene {
   void _applyEffects(DemoSettings settings) {
     final hasAtmosphere = _scene.renderPasses.contains(_atmosphere);
     if (settings.atmosphere && !hasAtmosphere) {
-      _scene.addRenderPass(_atmosphere);
+      // The haze belongs to the air, so the water goes over it.
+      _scene
+        ..removeRenderPass(_waterline)
+        ..addRenderPass(_atmosphere)
+        ..addRenderPass(_waterline);
     } else if (!settings.atmosphere && hasAtmosphere) {
       _scene.removeRenderPass(_atmosphere);
     }
     // Setting it bakes the ground's shape again, so only on a change.
-    if (settings.sandRipples != _hasRipples) {
-      _terrain.hasRipples = _hasRipples = settings.sandRipples;
+    if (settings.sandRelief != _hasRelief) {
+      _terrain.hasRelief = _hasRelief = settings.sandRelief;
     }
     _scene
       ..ambientOcclusion.enabled = settings.contactShadows
@@ -289,7 +294,7 @@ class IslandScene {
     }
   }
 
-  bool _hasRipples = true;
+  bool _hasRelief = true;
 
   void _light() {
     if (_bakedTime == _sky.timeOfDay) return;
@@ -307,22 +312,20 @@ class IslandScene {
   double _seconds = 0;
   Duration _before = Duration.zero;
 
-  /// Moves the sea, the clouds and the light to [elapsed].
-  void update(Duration elapsed, Vector3 eye) {
+  /// Moves the sea, the clouds and the light to [elapsed], [delta] seconds after
+  /// the last.
+  void update(Duration elapsed, double delta, Vector3 eye) {
     if (_settings?.motion ?? true) {
       _seconds += (elapsed - _before).inMicroseconds / 1e6;
     }
     _before = elapsed;
     _sky.update(_seconds);
     _terrain.update(_seconds);
+    _plantMaterials.update(delta);
+    _plants.update(eye);
     _tentacles?.update(_seconds);
     _sea.update(_seconds, eye, daylight: _sky.daylight);
-  }
-
-  /// The lowest an eye can be at a point: over the ground and the waves.
-  double lowestEye(double x, double z) {
-    final ground = IslandMap.contains(x, z) ? _map.heightAt(x, z) : 0.0;
-    return (ground < 0 ? 0 : ground) + 1.2;
+    _waterline.update(_seconds, eyeHeight: eye.y, daylight: _sky.daylight);
   }
 
   void dispose() => _terrain.dispose();

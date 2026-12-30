@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter_scene/gpu.dart' as gpu;
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart';
@@ -9,7 +7,6 @@ import '../plants/plant_model.dart';
 import '../rendering/bake_cache.dart';
 import 'ground_grid.dart';
 import 'ground_texture.dart';
-import 'sand_relief.dart';
 
 /// What the ground shows of its virtual texture.
 enum GroundView { shaded, levels, missingPages }
@@ -30,20 +27,24 @@ class Terrain {
   static Future<Terrain> load(
     IslandMap map,
     GroundGrid grid,
-    ({TriangleMesh bare, TriangleMesh grassy}) meshes,
-    Float32List sandRelief,
+    ({TriangleMesh bare, TriangleMesh covered}) meshes,
+    SurfaceDisplacement sandRelief,
     BakeCache cache,
     gpu.ShaderLibrary shaders,
   ) async {
     final (texture, clusters, ordinary) = await (
-      GroundTexture.load(map, sandRelief, shaders['GroundBakeFragment']!),
+      GroundTexture.load(map, shaders['GroundBakeFragment']!),
       loadFmatMaterial('assets/materials/ground_clusters.fmat'),
       loadFmatMaterial('assets/materials/ground_mesh.fmat'),
     ).wait;
+    final heights = grid.texture();
     final parameters = [clusters.parameters, ordinary.parameters];
     for (final each in parameters) {
       texture.bind(each);
-      each.setFloat('relief', GroundTexture.relief);
+      each
+        ..setFloat('relief', GroundTexture.relief)
+        ..setTextureSource('ground_heights', heights)
+        ..setVec4('ground_heights_area', GroundGrid.area);
     }
     Future<VirtualGeometry> bake(String name, TriangleMesh mesh) =>
         cache.geometry(
@@ -57,11 +58,11 @@ class Terrain {
             fallbackError: 0.1,
           ),
         );
-    final (bare, grassy) = await (
+    final (bare, covered) = await (
       bake('ground', meshes.bare),
-      bake('ground_grassy', meshes.grassy),
+      bake('ground_covered', meshes.covered),
     ).wait;
-    bare.displacement = SandRelief.displacement(sandRelief);
+    bare.displacement = sandRelief;
     // Sand, for the light that bounces off it.
     final material = PhysicallyBasedMaterial()
       ..baseColorFactor = Vector4(0.42, 0.38, 0.27, 1)
@@ -70,26 +71,26 @@ class Terrain {
       ..virtualGeometryMaterial = clusters;
     ordinary.globalIlluminationColor = Vector3(0.42, 0.38, 0.27);
     final node = Node(name: 'Ground');
-    for (final geometry in [bare, grassy]) {
+    for (final geometry in [bare, covered]) {
       node.add(Node(mesh: Mesh(geometry, material))..shadowStatic = true);
     }
-    return Terrain._(node, texture, grid.texture(), parameters)
-      .._ripples = bare.displacement
-      .._geometries = [bare, grassy]
+    return Terrain._(node, texture, heights, parameters)
+      .._sandRelief = sandRelief
+      .._geometries = [bare, covered]
       .._clusters = material
       .._ordinary = ordinary;
   }
 
-  /// The bare ground, and that under the grass.
+  /// The bare sand, and the ground under grass and of rock.
   late final List<VirtualGeometry> _geometries;
   late final Material _clusters;
   late final Material _ordinary;
 
-  late final SurfaceDisplacement? _ripples;
+  late final SurfaceDisplacement _sandRelief;
 
   /// Whether the sand has a shape up close, or only looks as if it had.
-  set hasRipples(bool value) =>
-      _geometries.first.displacement = value ? _ripples : null;
+  set hasRelief(bool value) =>
+      _geometries.first.displacement = value ? _sandRelief : null;
 
   /// Draws clusters, or the simplified mesh with a material of its own.
   set usesVirtualGeometry(bool value) {
@@ -120,7 +121,7 @@ class Terrain {
   /// Moves the wash on the beach along. [seconds] is the clock of the sea.
   void update(double seconds) {
     for (final parameters in _parameters) {
-      parameters.setVec2('shore', Vector2(seconds, 0.35));
+      parameters.setVec2('shore', Vector2(seconds, 0.25));
     }
   }
 

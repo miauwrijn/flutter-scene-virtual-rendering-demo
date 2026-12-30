@@ -139,9 +139,9 @@ class ControlPanel extends StatelessWidget {
                       : settings.hidden.add(part),
                 ),
               _toggle(
-                'Rippled sand',
-                settings.sandRipples,
-                (on) => settings.sandRipples = on,
+                'Shaped sand',
+                settings.sandRelief,
+                (on) => settings.sandRelief = on,
               ),
               _Heading('Time of day  ${_clock(settings.timeOfDay)}'),
               SliderTheme(

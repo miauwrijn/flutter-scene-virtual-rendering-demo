@@ -1,3 +1,7 @@
+import 'package:virtual_rendering_demo/terrain/sand_relief.dart';
+import 'package:virtual_rendering_demo/plants/species.dart';
+import 'package:virtual_rendering_demo/plants/strap_leaves.dart';
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:virtual_rendering_demo/app/viewpoints.dart';
 import 'package:virtual_rendering_demo/island/island_map.dart';
@@ -54,7 +58,7 @@ void main() {
     }
   });
 
-  test('bare and grassy ground leave no gap between them', () {
+  test('bare and covered ground leave no gap between them', () {
     final grid = GroundGrid.of(map, divisions: 1);
     // The cells of the grid that a mesh covers.
     Set<(int, int)> cells(TriangleMesh mesh) {
@@ -69,16 +73,76 @@ void main() {
       return found;
     }
 
-    final (:bare, :grassy) = grid.meshes(map);
-    final sand = cells(bare), grass = cells(grassy);
+    final (:bare, :covered) = grid.meshes(map);
+    final sand = cells(bare), grass = cells(covered);
     expect(sand, isNotEmpty);
     expect(grass.length, greaterThan(100));
+    // Where the sea hides the ground there is none.
+    bool isDeep(int x, int z) =>
+        x < 0 ||
+        z < 0 ||
+        x >= grid.side - 1 ||
+        z >= grid.side - 1 ||
+        [
+          for (final row in [z, z + 1])
+            for (final column in [x, x + 1])
+              grid.heights[row * grid.side + column],
+        ].every((height) => height < -16);
     // Neighbors of different meshes share a cell of both.
     for (final (x, z) in grass.difference(sand)) {
       for (var dz = -1; dz <= 1; dz++) {
         for (var dx = -1; dx <= 1; dx++) {
+          if (isDeep(x + dx, z + dz)) continue;
           expect(grass, contains((x + dx, z + dz)));
         }
+      }
+    }
+  });
+
+  test('the bed of the sea comes up through the relief of the sand', () {
+    final grid = GroundGrid.of(map, divisions: 1);
+    final (:bare, :covered) = grid.meshes(map);
+    double groundAt(TriangleMesh mesh, int i) {
+      final column = ((mesh.positions[i] - IslandMap.originX) / grid.step)
+          .round();
+      final row = ((mesh.positions[i + 2] - IslandMap.originZ) / grid.step)
+          .round();
+      return grid.heights[row * grid.side + column];
+    }
+
+    var deep = 0;
+    for (var i = 0; i < covered.positions.length; i += 3) {
+      final ground = groundAt(covered, i);
+      final lift = covered.positions[i + 1] - ground;
+      if (ground < -0.5) {
+        deep++;
+        expect(lift, closeTo(SandRelief.depth / 2, 1e-4));
+      } else if (ground > 0.4) {
+        expect(lift, 0);
+      } else if (ground > 0 && ground < 0.3) {
+        expect(lift, closeTo(-SandRelief.depth / 2, 1e-4));
+      }
+    }
+    expect(deep, greaterThan(100));
+    for (var i = 0; i < bare.positions.length; i += 3) {
+      expect(bare.positions[i + 1], groundAt(bare, i));
+    }
+  });
+
+  test('every leaflet of a palm has a length and a width', () {
+    for (final species in Species.values.where((s) => s.hasStraps)) {
+      final crown = PlantModel.parse(
+        File('assets/plants/${species.model}.plant').readAsBytesSync(),
+      ).crown!;
+      final twig = crown.twig, coords = StrapLeaves.texCoords(crown);
+      for (var i = 0; i < twig.triangleCount; i++) {
+        final [a, b, c] = twig.indices.sublist(i * 3, i * 3 + 3);
+        double u(int v) => coords[v * 2];
+        double v(int at) => coords[at * 2 + 1];
+        final area =
+            ((u(b) - u(a)) * (v(c) - v(a)) - (u(c) - u(a)) * (v(b) - v(a)))
+                .abs();
+        expect(area > 1e-6, !crown.stemOfTriangle[i], reason: species.name);
       }
     }
   });

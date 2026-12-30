@@ -1,7 +1,9 @@
+import 'package:flutter_scene/gpu.dart' as gpu;
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart';
 
 import '../island/island_map.dart';
+import 'sea_material.dart';
 import 'sea_mesh.dart';
 
 /// The sea, to the horizon.
@@ -11,8 +13,8 @@ class Sea {
   final Node node;
   final MaterialParameters _parameters;
 
-  static Future<Sea> load(IslandMap map) async {
-    final material = await loadFmatMaterial('assets/materials/sea.fmat');
+  static Future<Sea> load(IslandMap map, gpu.ShaderLibrary shaders) async {
+    final material = await SeaMaterial.load(shaders);
     material.parameters
       ..setTextureSource(
         'floor_heights',

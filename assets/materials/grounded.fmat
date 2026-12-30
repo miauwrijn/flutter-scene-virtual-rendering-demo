@@ -16,6 +16,10 @@ material {
     // 0 takes the texture coordinates.
     { type: float, name: tiles_per_metre, default: 1.0 },
     { type: float, name: roughness, default: 0.9 },
+    // The wind that sways it, as surface_sway.glsl takes it, and its seconds.
+    { type: vec4, name: sway_shape, default: [0, 0, 1, 0] },
+    { type: vec4, name: sway_wind, default: [0, 0, 0, 0] },
+    { type: float, name: sway_time, default: 0 },
     // How far above the ground its color ends (m).
     { type: float, name: blend_height, default: 0.3 },
     // The ground, bound by Terrain.
@@ -49,11 +53,29 @@ fragment {
   #include <impostor_depth.glsl>
   #include <virtual_texture.glsl>
   #include <virtual_geometry_surface.glsl>
+  #include <surface_sway.glsl>
+
+  // Where a point of a tree is without wind, or the bark would stay behind as
+  // the trunk moves. Trees are planted on the ground, which tells their foot.
+  vec3 AtRest(vec3 p) {
+    if (material_params.sway_shape.x <= 0.0) return p;
+    vec3 foot = vec3(p.x, ReadGround(ground_heights,
+                                     material_params.ground_heights_area,
+                                     p.xz).height, p.z);
+    vec3 rest = p;
+    for (int i = 0; i < 2; i++) {
+      rest = p - SurfaceSwayOffset(rest, foot, vec4(0.0, 1.0, 0.0, 0.0),
+                                   material_params.sway_shape,
+                                   material_params.sway_wind,
+                                   material_params.sway_time);
+    }
+    return rest;
+  }
 
   void TileFromThreeSides(GeometrySurface surface, out vec3 color,
                           out vec3 normal) {
     float scale = material_params.tiles_per_metre;
-    vec3 p = surface.position * scale;
+    vec3 p = AtRest(surface.position) * scale;
     vec3 dx = surface.position_dx * scale, dy = surface.position_dy * scale;
     vec3 side = pow(abs(surface.normal), vec3(4.0));
     side /= side.x + side.y + side.z;

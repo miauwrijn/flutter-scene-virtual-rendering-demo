@@ -3,10 +3,12 @@
 // blended by their heights, and the color of the meadow where grass grows.
 //
 //   layer 0: rgb half the color, sRGB encoded, a the height of the relief.
-//   layer 1: rg the slope of the normal along x and z, b the roughness.
+//   layer 1: rg the slope of the normal along x and z, b the roughness, a how
+//     many pebbles lie there.
 
 #include <noise.glsl>
 #include <virtual_texture_bake.glsl>
+#include <terrain/grain.glsl>
 #include <terrain/hex_tiling.glsl>
 
 // GroundTexture in lib/terrain/ground_texture.dart.
@@ -24,7 +26,9 @@ uniform GroundInfo {
   vec4 options;
   // The color of the grass.
   vec4 meadow;
-  // The width of a repeat of the sand's relief and its depth (m).
+  // How many pebbles lie on each layer, from 0 to 1.
+  vec4 pebbles;
+  // The repeats of the sand's texture before its layout repeats.
   vec4 sand;
 }
 ground;
@@ -32,8 +36,6 @@ ground;
 // The share of each layer in a cell, and how much grass grows there.
 uniform sampler2D layer_shares;
 uniform sampler2D growth;
-// The heights the ground's triangles are displaced by (SandRelief).
-uniform sampler2D sand_relief;
 // x, y and z the normal, w the height.
 uniform highp sampler2D surface;
 // The four layers side by side, two in a row. The last holds occlusion,
@@ -70,8 +72,10 @@ struct Sample {
 };
 
 Sample ReadLayer(int layer, vec2 p, float lod) {
-  HexTiles tiles = MakeHexTiles(p + float(layer) * vec2(0.37, 0.71),
-                                ground.options.z);
+  // The triangles of the sand are laid out the same (SandRelief), unmoved.
+  HexTiles tiles =
+      MakeHexTiles(p + float(layer - 2) * vec2(0.37, 0.71), ground.options.z,
+                   layer == 2 ? ground.sand.x : 0.0);
   vec3 color[3], surface[3];
   vec2 uv[3];
   for (int i = 0; i < 3; i++) {
@@ -181,17 +185,6 @@ void main() {
                      (0.6 * Noise(p / 180.0 + 3.7, 14) +
                       0.4 * Noise(p / 520.0 - 9.1, 15));
 
-  // --- The ripples ------------------------------------------------------------
-  // Their hollows are in shade and hold the darker, coarser grains. The normal
-  // comes with the displaced triangles.
-  // From afar its repeat would show.
-  float is_sand =
-      (blend.z + 0.5 * blend.w) * (1.0 - smoothstep(0.05, 0.4, texel));
-  float ripple = textureLod(sand_relief, p / ground.sand.x,
-                            log2(texel / ground.sand.x *
-                                 float(textureSize(sand_relief, 0).x))).r;
-  color *= mix(1.0, 0.55 + 0.9 * ripple, is_sand);
-
   // --- The meadow -------------------------------------------------------------
   float clumps = 0.5 + 0.5 * (0.3 * Noise(p * 0.37 + 17.0, 4) +
                               0.7 * Noise(p * 0.071 - 5.0, 6));
@@ -200,11 +193,17 @@ void main() {
   color = mix(color, ground.meadow.rgb * (0.88 + 0.24 * clumps), grass);
   roughness = mix(roughness, 0.95, grass);
 
+  // --- The pebbles ------------------------------------------------------------
+  // In drifts. They are drawn by shaders/terrain/pebbles.glsl.
+  float drift = Grain(p / 1.9 + 7.0) * 0.6 + Grain(p / 0.45 + 3.0) * 0.4;
+  float pebbles = dot(blend, ground.pebbles) * (1.0 - grass) *
+                  (0.12 + 0.88 * smoothstep(0.42, 0.72, drift));
+
   if (VirtualTextureLayer() == 0) {
     frag_color = vec4(ToSrgb(clamp(color * 0.5, 0.0, 1.0)),
                       clamp(0.5 + height / ground.options.w, 0.0, 1.0));
   } else {
     // The maps' green points up the picture, against z.
-    frag_color = vec4(slope * vec2(0.5, -0.5) + 0.5, roughness, 1.0);
+    frag_color = vec4(slope * vec2(0.5, -0.5) + 0.5, roughness, pebbles);
   }
 }
