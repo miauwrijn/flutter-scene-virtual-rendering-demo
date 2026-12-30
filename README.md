@@ -1,5 +1,22 @@
 # Virtual Rendering
 
+![The beach, with the shipwreck behind it](docs/screenshots/beach.jpg)
+
+> [!WARNING]
+> **This needs Flutter's `main` channel. It does not work on stable.**
+>
+> On stable (3.50.4) it builds and starts, but without virtual geometry: the
+> trees are bare and there is no grass. It was last tested with
+> `3.52.0-1.0.pre-450`.
+>
+> ```sh
+> flutter channel main
+> flutter upgrade
+> ```
+>
+> It also uses a branch of a fork of flutter_scene and Flutter GPU, which are
+> both still changing, so a newer `main` can break it.
+
 A group of tropical islands drawn with
 [flutter_scene](https://github.com/bdero/flutter_scene), to show what its
 virtualized renderer does in one scene. It uses a branch of a fork, see
@@ -17,12 +34,37 @@ virtualized renderer does in one scene. It uses a branch of a fork, see
 - **Temporal anti-aliasing** at full resolution, ambient occlusion, bloom and
   auto exposure.
 - A physical sky with volumetric clouds, and a sea with waves on the shore,
-  caustics and refraction, made in this project with custom materials and a
-  custom render pass.
+  caustics and refraction that the camera can dive into. Both are made in this
+  project with custom materials and custom render passes.
+
+## Screenshots
+
+| Half in the water | The islands |
+|---|---|
+| ![The wreck from half under water](docs/screenshots/waterline.jpg) | ![The islands from the air](docs/screenshots/islands.jpg) |
+
+| Mangroves | Pines |
+|---|---|
+| ![A mangrove forest from above](docs/screenshots/mangroves.jpg) | ![Pines on a slope](docs/screenshots/pines.jpg) |
+
+### How it is drawn
+
+The panel's debug views color the picture by what it is made of.
+
+| Shaded | Triangles | Clusters |
+|---|---|---|
+| ![The wreck](docs/screenshots/wreck.jpg) | ![A color for each triangle of the wreck](docs/screenshots/wreck_triangles.jpg) | ![A color for each cluster of the wreck](docs/screenshots/wreck_clusters.jpg) |
+| ![Palms and shrubs](docs/screenshots/palms.jpg) | ![A color for each triangle of the palms](docs/screenshots/palms_triangles.jpg) | ![A color for each cluster of the palms](docs/screenshots/palms_clusters.jpg) |
+
+| Detail levels | Shadow pages | Bounced light |
+|---|---|---|
+| ![A color for each level of detail](docs/screenshots/palms_detail.jpg) | ![A color for each page of the virtual shadow map](docs/screenshots/palms_shadow_pages.jpg) | ![Only the bounced light](docs/screenshots/palms_bounced_light.jpg) |
 
 ## Running it
 
-It needs a recent beta of Flutter.
+It needs Flutter's `main` channel, see the warning at the top. After switching
+channels or pulling changes to the shaders, stop the app and run it again: a hot
+restart keeps the old shaders.
 
 **macOS.** Flutter GPU is turned on in `macos/Runner/Info.plist`.
 
@@ -52,8 +94,14 @@ so every start is slow there, and it draws fewer kinds of plants.
 | Q, E | Down, up |
 | Shift | Faster |
 
+Nothing stops the camera, so it can dive into the sea and fly into the ground.
+
 The panel has the viewpoints, a switch for each technique, the time of day and
 the debug views of the engine.
+
+With virtual geometry off, the nearest plants are drawn with all their triangles
+as ordinary meshes, up to 60 million, and the others with fewer and larger
+leaves. All of them in full would be over ten billion. Expect it to be slow.
 
 ## Structure
 
