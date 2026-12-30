@@ -62,6 +62,9 @@ class IslandScene {
   final VirtualShadowMap _shadows = VirtualShadowMap(
     // Farther plants keep the shadow of a calm day, which stays cached.
     vertexAnimationDistance: 40,
+    // 192 MB. A forest seen from above wants over two thousand, and with fewer
+    // the shadows of its trees run together.
+    maxPages: kIsWeb ? 1024 : 3072,
   );
 
   /// The time the sky's light was last baked for.
@@ -179,7 +182,10 @@ class IslandScene {
     // same.
     _scene.globalIllumination.surfaceCache
       ..maxRaysPerFrame = 1 << 14
-      ..updateInterval = 2;
+      ..updateInterval = 2
+      // Half a kilometre around the eye. Crowns turn from dark to lit where it
+      // ends, which showed at the 64 metres of five.
+      ..cascadeCount = kIsWeb ? 5 : 8;
     if (kIsWeb) {
       _scene.globalIllumination.surfaceCache
         ..raysPerPatch = 2
